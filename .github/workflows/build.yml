@@ -11,10 +11,13 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.5 }
-      - run: gradle assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk ClickDot.apk
-      - uses: actions/upload-artifact@v4
-        with: { name: ClickDot-APK, path: ClickDot.apk }
+      - name: Decode keystore
+        run: echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > app/release.jks
+      - name: Build release APK
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: gradle assembleRelease --no-daemon
+      - run: cp app/build/outputs/apk/release/app-release.apk ClickDot.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
