@@ -6,44 +6,61 @@ import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class ClickService : AccessibilityService() {
     companion object { var instance: ClickService? = null }
 
     private val h = Handler(Looper.getMainLooper())
-    private var interval = 1000L
-    private var left = 0
-    private var infinite = true
+    @Volatile var stopFlag = false
 
-    private val tick = object : Runnable {
-        override fun run() {
-            if (!State.running) return
-            tap(State.x.toFloat(), State.y.toFloat())          // pyautogui.click(x, y)
-            if (!infinite) { left--; if (left <= 0) { stopClicking(); return } }
-            h.postDelayed(this, interval)                       // time.sleep(interval)
+    private fun ui(f: () -> Unit) { h.post { f() } }
+
+    fun tapSync(x: Float, y: Float) {
+        val latch = CountDownLatch(1)
+        h.post {
+            val p = Path().apply { moveTo(x, y) }
+            val g = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(p, 0, 40)).build()
+            val ok = dispatchGesture(g, object : GestureResultCallback() {
+                override fun onCompleted(d: GestureDescription?) { latch.countDown() }
+                override fun onCancelled(d: GestureDescription?) { latch.countDown() }
+            }, null)
+            if (!ok) latch.countDown()
+        }
+        latch.await(2, TimeUnit.SECONDS)
+    }
+
+    fun sleepMs(ms: Long) {
+        var left = ms
+        while (left > 0) {
+            if (stopFlag) throw StopEx()
+            val s = minOf(left, 50L)
+            Thread.sleep(s); left -= s
         }
     }
 
-    private fun tap(x: Float, y: Float) {
-        val p = Path().apply { moveTo(x, y) }
-        val g = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(p, 0, 40)).build()
-        dispatchGesture(g, null, null)
+    fun runScript(code: String) {
+        if (State.running) return
+        stopFlag = false; State.running = true; State.status = "يعمل..."
+        ui { State.notifyChange() }
+        Thread {
+            State.status = try {
+                Interp(this).run(code)
+                if (stopFlag) "تم الإيقاف" else "انتهى ✔"
+            } catch (e: StopEx) { "تم الإيقاف" }
+            catch (e: ScriptError) { "خطأ — ${e.message}" }
+            catch (e: Exception) { "خطأ — ${e.message}" }
+            State.running = false
+            ui { State.notifyChange() }
+        }.start()
     }
 
-    fun startClicking(intervalMs: Long, count: Int) {
-        interval = intervalMs; infinite = count <= 0; left = count
-        State.running = true; State.notifyChange()
-        h.postDelayed(tick, 400)
-    }
-
-    fun stopClicking() {
-        h.removeCallbacks(tick)
-        State.running = false; State.notifyChange()
-    }
+    fun stopClicking() { stopFlag = true }
 
     override fun onServiceConnected() { instance = this }
-    override fun onUnbind(intent: android.content.Intent?): Boolean { stopClicking(); instance = null; return super.onUnbind(intent) }
+    override fun onUnbind(intent: android.content.Intent?): Boolean { stopFlag = true; instance = null; return super.onUnbind(intent) }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 }
