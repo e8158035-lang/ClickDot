@@ -244,11 +244,11 @@ class MainActivity : Activity() {
         col.addView(tv("كل خطوة بتفتح صفحة الإعدادات، فعّل وارجع للتطبيق وهيتحدّث الوضع لوحده.", 12f, Color.DKGRAY), lp(4))
 
         if (Build.VERSION.SDK_INT >= 33) permRow(col, "1) السماح بالإعدادات المقيّدة",
-            "لازم لأن التطبيق متثبّت من ملف APK. اضغط الزر ← ⋮ (فوق على الشمال) ← «السماح بالإعدادات المقيّدة». لو الخيار مش ظاهر، جرّب الخطوة 2 مرة (هتتمنع) وارجع هنا.",
+            "اضغط الزر ← ⋮ (فوق على الشمال) ← «السماح بالإعدادات المقيّدة». لو مش ظاهر، جرّب الخطوة 2 مرة (هتتمنع) وارجع هنا.",
             null, "فتح صفحة التطبيق") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
-        permRow(col, "2) إمكانية الوصول", "بتخلي التطبيق ينفّذ الضغط والسحب والكتابة. ادخل «التطبيقات المثبّتة» ← «نقطة النقر» ← شغّلها.",
+        permRow(col, "2) إمكانية الوصول", "بتخلي التطبيق يضغط على الشاشة. ادخل «التطبيقات المثبّتة» ← «نقطة النقر» ← شغّلها.",
             if (a11yOn()) "✔ مفعّل" else "✖ مقفول", "فتح إمكانية الوصول") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
@@ -277,22 +277,30 @@ class MainActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun section(title: String, body: String, mono: Boolean = false) {
             val c = card()
-            c.addView(tv(title, 15f, bold = true))
-            c.addView(tv(body, 13f, Color.DKGRAY).apply { if (mono) { typeface = Typeface.MONOSPACE; layoutDirection = View.LAYOUT_DIRECTION_LTR } }, lp(6))
+            c.addView(tv(title, 16f, bold = true))
+            c.addView(tv(body, 14f, Color.DKGRAY).apply {
+                setLineSpacing(0f, 1.25f)
+                if (mono) { typeface = Typeface.MONOSPACE; layoutDirection = View.LAYOUT_DIRECTION_LTR }
+            }, lp(8))
             col.addView(c, lp(10))
         }
-        section("إيه هو التطبيق؟",
-            "محرر أكواد بسيط بيشغّل أوامر مكتبة PyAutoGUI ومكتبة time (sleep) على موبايلك وبدون إنترنت. النقطة البيضاء العائمة بتحدد مكان الضغط، والتطبيق بيكتبلك الإحداثيات.")
-        section("أول استخدام",
-            "1) افتح تبويب «الأذونات» وكمّل الخطوات.\n2) في «المحرر» اضغط «إظهار النقطة».\n3) اقفل التطبيق وحرّك النقطة للمكان اللي عايز تضغط عليه. X وY بيظهروا تحتها.\n4) ارجع للتطبيق واضغط «+ إحداثيات» عشان تتكتب في الكود.\n5) اضغط «▶ تشغيل». للإيقاف اضغط إشعار «نقطة النقر» أو زر ■ في التطبيق.")
-        section("الحفظ بأسماء",
-            "«حفظ باسم» بيحفظ الكود باسم تختاره، وتلاقيه في «المحفوظات»: فتح، تشغيل مباشر، أو حذف. الحفظ بنفس الاسم بيحدّث القديم.")
-        section("الأوامر المدعومة",
-            "pyautogui.click(x, y)\npyautogui.doubleClick(x, y)\npyautogui.tripleClick(x, y)\npyautogui.rightClick(x, y)  ← ضغطة طويلة\npyautogui.moveTo(x, y) / move(dx, dy)\npyautogui.dragTo(x, y, duration=1) / drag(dx, dy)\npyautogui.mouseDown() / mouseUp()\npyautogui.scroll(n) / hscroll(n)\npyautogui.write(\"نص\", interval=0.1)\npyautogui.press(\"enter\" | \"backspace\" | \"home\" | \"esc\" ...)\npyautogui.hotkey(\"ctrl\", \"a\" | \"c\" | \"v\" | \"x\")\npyautogui.PAUSE = 0.5\ntime.sleep(ثواني)\nprint(...)\n\nمعاها: متغيرات، if / elif / else، for … in range، while، break، continue.", true)
-        section("مثال",
-            "import pyautogui\nimport time\n\nfor i in range(10):\n    pyautogui.click(540, 1200)\n    time.sleep(0.5)\n\npyautogui.click(300, 800)\ntime.sleep(1)\npyautogui.write(\"hello\", interval=0.1)\npyautogui.press(\"enter\")", true)
-        section("ملاحظات مهمة",
-            "• click() من غير أرقام بيضغط على مكان النقطة.\n• write بيكتب في الحقل اللي عليه تركيز، فاضغط عليه الأول وانتظر ثانية.\n• screenshot وlocateOnScreen وkeyDown مش متاحين على الأندرويد.\n• مش بيشتغل فوق شاشات النظام المحمية (مثل إدخال كلمات المرور في بعض التطبيقات).\n• Play Protect: التطبيق متوقّع بتوقيع ثابت، لكنه مش من المتجر فقد يسألك مرة عند التثبيت. اختار «تفاصيل أكثر» ← «تثبيت على أي حال». لا تقفل الحماية.")
+        section("التطبيق بيعمل إيه؟", "بيضغط على الشاشة مكانك أوتوماتيك. إنت بتحدد المكان بالنقطة البيضاء، والتطبيق بيكتبلك الكود.")
+        section("٣ خطوات بس",
+            "١) من تبويب «الأذونات» فعّل كل الخطوات.\n\n" +
+            "٢) في «المحرر» اضغط «إظهار النقطة»، اقفل التطبيق، وحرّك النقطة على المكان اللي عايز تضغط عليه. ارجع واضغط «+ إحداثيات».\n\n" +
+            "٣) اضغط «▶ تشغيل».\n\n" +
+            "للإيقاف: زر «■ إيقاف» أو إشعار «نقطة النقر».")
+        section("الأوامر (اتنين بس)",
+            "pyautogui.click(540, 1200)\n  ← اضغط على المكان ده\n\ntime.sleep(2)\n  ← استنى ثانيتين\n\n" +
+            "click() من غير أرقام = اضغط مكان النقطة.", true)
+        section("التكرار",
+            "for i in range(10):\n    pyautogui.click(540, 1200)\n    time.sleep(1)\n\n" +
+            "ده بيضغط 10 مرات. ولو عايز بلا نهاية استخدم while True: بدل for.", true)
+        section("حفظ الأكواد",
+            "اضغط «حفظ باسم» واكتب اسم. هتلاقيه في تبويب «المحفوظات» وتقدر تفتحه أو تشغّله أو تحذفه.")
+        section("ملاحظات",
+            "• كل سطر لازم يكون في الأوامر اللي فوق، وأي حاجة تانية بتظهر لك كخطأ مع رقم السطر.\n" +
+            "• لو Play Protect سألك وقت التثبيت: «تفاصيل أكثر» ← «تثبيت على أي حال».")
         return scroll(col)
     }
 
