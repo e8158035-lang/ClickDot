@@ -98,7 +98,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume(); State.add(cb); refreshEditor()
-        if (tab == 2) showTab(2)
+        if (tab == 1 || tab == 2) showTab(tab)
     }
     override fun onPause() { saveDraft(); State.remove(cb); super.onPause() }
 
@@ -145,7 +145,7 @@ class MainActivity : Activity() {
         listOf(btnDot, ins, btnRun).forEach { r1.addView(it, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4); marginEnd = dp(4) }) }
         col.addView(r1)
         val r2 = LinearLayout(this)
-        listOf(btn("حفظ باسم", false) { saveDialog() }, btn("ملف جديد", false) { newFile() }).forEach {
+        listOf(btn("حفظ باسم", false) { saveDialog() }, btn("إدراج نقطة", false) { pickPoint() }, btn("ملف جديد", false) { newFile() }).forEach {
             r2.addView(it, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4); marginEnd = dp(4); topMargin = dp(8) })
         }
         col.addView(r2)
@@ -193,6 +193,20 @@ class MainActivity : Activity() {
             }.setNegativeButton("إلغاء", null).show()
     }
 
+    private fun insertPoint(name: String) {
+        val at = editor.selectionStart.coerceAtLeast(0)
+        editor.text.insert(at, "pyautogui.click(\"$name\")\n")
+        toast("اتضاف click(\"$name\")")
+    }
+
+    private fun pickPoint() {
+        val pts = Store.points(this)
+        if (pts.isEmpty()) { toast("مفيش نقط محفوظة. اضغط على النقطة البيضاء عشان تحفظ مكان"); return }
+        AlertDialog.Builder(this).setTitle("اختار نقطة")
+            .setItems(pts.map { "${it.name}   (${it.x}, ${it.y})" }.toTypedArray()) { _, i -> insertPoint(pts[i].name) }
+            .setNegativeButton("إلغاء", null).show()
+    }
+
     private fun newFile() {
         editor.setText(""); curName = null; refreshEditor(); toast("ملف جديد")
     }
@@ -200,9 +214,28 @@ class MainActivity : Activity() {
     // ---------- saved ----------
     private fun savedView(): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val pts = Store.points(this)
+        col.addView(tv("النقط المحفوظة (${pts.size})", 16f, bold = true))
+        if (pts.isEmpty()) col.addView(tv("لسه مفيش نقط. شغّل النقطة البيضاء، حركها، واضغط عليها عشان تحفظ مكانها باسم.", 13f, Color.DKGRAY), lp(8))
+        for (p in pts) {
+            val c = card()
+            c.addView(tv(p.name, 16f, bold = true))
+            c.addView(tv("X: ${p.x}   Y: ${p.y}", 13f, Color.DKGRAY).apply { typeface = Typeface.MONOSPACE })
+            val row = LinearLayout(this)
+            listOf(
+                btn("إدراج في الكود", true) { showTab(0); insertPoint(p.name) },
+                btn("حذف", false) {
+                    AlertDialog.Builder(this).setTitle("حذف «${p.name}»؟")
+                        .setPositiveButton("حذف") { _, _ -> Store.deletePoint(this, p.name); showTab(1) }
+                        .setNegativeButton("إلغاء", null).show()
+                }
+            ).forEach { row.addView(it, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }) }
+            c.addView(row, lp(10))
+            col.addView(c, lp(10))
+        }
         val list = Store.all(this)
-        col.addView(tv("المحفوظات (${list.size})", 16f, bold = true))
-        if (list.isEmpty()) col.addView(tv("لسه مفيش حاجة محفوظة. اكتب كود في المحرر واضغط «حفظ باسم».", 13f, Color.DKGRAY), lp(10))
+        col.addView(tv("الأكواد المحفوظة (${list.size})", 16f, bold = true), lp(22))
+        if (list.isEmpty()) col.addView(tv("لسه مفيش أكواد محفوظة. اكتب كود في المحرر واضغط «حفظ باسم».", 13f, Color.DKGRAY), lp(10))
         for ((name, code) in list) {
             val c = card()
             c.addView(tv(name, 16f, bold = true))
@@ -290,11 +323,16 @@ class MainActivity : Activity() {
             "٢) في «المحرر» اضغط «إظهار النقطة»، اقفل التطبيق، وحرّك النقطة على المكان اللي عايز تضغط عليه. ارجع واضغط «+ إحداثيات».\n\n" +
             "٣) اضغط «▶ تشغيل».\n\n" +
             "للإيقاف: زر «■ إيقاف» أو إشعار «نقطة النقر».")
-        section("الأوامر (اتنين بس)",
-            "pyautogui.click(540, 1200)\n  ← اضغط على المكان ده\n\ntime.sleep(2)\n  ← استنى ثانيتين\n\n" +
-            "click() من غير أرقام = اضغط مكان النقطة.", true)
+        section("حفظ مكان باسم",
+            "١) حرّك النقطة على المكان.\n" +
+            "٢) اضغط عليها ضغطة واحدة: هتظهر الإحداثيات وخانة الاسم.\n" +
+            "٣) اكتب اسم (مثلاً: زر الشراء) واضغط «حفظ».\n\n" +
+            "هتلاقيه في تبويب «المحفوظات». في الكود اكتب اسمه بدل الأرقام، أو اضغط «إدراج نقطة» في المحرر.")
+        section("الأوامر",
+            "pyautogui.click(540, 1200)\n  ← اضغط على إحداثيات\n\npyautogui.click(\"زر الشراء\")\n  ← اضغط على نقطة محفوظة\n\ntime.sleep(2)\n  ← استنى ثانيتين\n\n" +
+            "click() من غير أي حاجة = اضغط مكان النقطة.", true)
         section("التكرار",
-            "for i in range(10):\n    pyautogui.click(540, 1200)\n    time.sleep(1)\n\n" +
+            "for i in range(10):\n    pyautogui.click(\"زر الشراء\")\n    time.sleep(1)\n\n" +
             "ده بيضغط 10 مرات. ولو عايز بلا نهاية استخدم while True: بدل for.", true)
         section("حفظ الأكواد",
             "اضغط «حفظ باسم» واكتب اسم. هتلاقيه في تبويب «المحفوظات» وتقدر تفتحه أو تشغّله أو تحذفه.")

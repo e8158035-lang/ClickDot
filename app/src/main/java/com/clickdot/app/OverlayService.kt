@@ -4,17 +4,19 @@ import android.app.*
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.IBinder
 import android.view.*
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.*
+import kotlin.math.abs
 
 class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private lateinit var root: LinearLayout
     private lateinit var label: TextView
     private lateinit var lp: WindowManager.LayoutParams
+    private var panel: View? = null
     private var created = false
     private var d = 1f
     private fun dp(v: Int) = (v * d).toInt()
@@ -29,6 +31,7 @@ class OverlayService : Service() {
                 wm.updateViewLayout(root, lp)
             }
             root.alpha = if (nt) 0.55f else 1f
+            if (nt) hidePanel()
         }
     }
 
@@ -74,14 +77,19 @@ class OverlayService : Service() {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
         lp.gravity = Gravity.TOP or Gravity.START
         lp.x = State.x - dp(60); lp.y = State.y - dp(24)
-        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0
+        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false; var t0 = 0L
+        val slop = dp(8)
         root.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y }
+                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y; moved = false; t0 = System.currentTimeMillis() }
                 MotionEvent.ACTION_MOVE -> {
-                    lp.x = ox + (e.rawX - sx).toInt(); lp.y = oy + (e.rawY - sy).toInt()
-                    wm.updateViewLayout(root, lp); sync()
+                    if (!moved && (abs(e.rawX - sx) > slop || abs(e.rawY - sy) > slop)) moved = true
+                    if (moved) {
+                        lp.x = ox + (e.rawX - sx).toInt(); lp.y = oy + (e.rawY - sy).toInt()
+                        wm.updateViewLayout(root, lp); sync()
+                    }
                 }
+                MotionEvent.ACTION_UP -> if (!moved && System.currentTimeMillis() - t0 < 500) showPanel()
             }
             true
         }
@@ -96,8 +104,61 @@ class OverlayService : Service() {
         State.notifyChange()
     }
 
+    // ---------- لوحة حفظ النقطة (بتظهر لما تضغط على النقطة) ----------
+    private fun rounded(fill: Int, r: Int) = GradientDrawable().apply {
+        setColor(fill); cornerRadius = dp(r).toFloat(); setStroke(dp(2), Color.BLACK)
+    }
+
+    private fun showPanel() {
+        if (panel != null || State.running) return
+        val px = State.x; val py = State.y
+        val title = TextView(this).apply {
+            text = "X: $px    Y: $py"; textSize = 20f; setTextColor(Color.BLACK)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        }
+        val et = EditText(this).apply {
+            hint = "اسم النقطة"; setHintTextColor(Color.GRAY); setTextColor(Color.BLACK)
+            setText("نقطة ${Store.points(this@OverlayService).size + 1}"); setSelectAllOnFocus(true); setSingleLine()
+            setPadding(dp(14), dp(10), dp(14), dp(10)); background = rounded(Color.WHITE, 14)
+        }
+        fun save() {
+            val n = Store.clean(et.text.toString())
+            if (n.isEmpty()) { Toast.makeText(this, "اكتب اسم", Toast.LENGTH_SHORT).show(); return }
+            val upd = Store.savePoint(this, n, px, py)
+            Toast.makeText(this, if (upd) "اتحدّثت «$n»" else "اتحفظت «$n»  ($px, $py)", Toast.LENGTH_LONG).show()
+            hidePanel()
+        }
+        fun b(t: String, dark: Boolean, f: () -> Unit) = Button(this).apply {
+            text = t; isAllCaps = false; stateListAnimator = null
+            setTextColor(if (dark) Color.WHITE else Color.BLACK); background = rounded(if (dark) Color.BLACK else Color.WHITE, 14)
+            setOnClickListener { f() }
+        }
+        val row = LinearLayout(this).apply {
+            addView(b("حفظ", true) { save() }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
+            addView(b("إلغاء", false) { hidePanel() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(16))
+            background = rounded(Color.WHITE, 24); layoutDirection = View.LAYOUT_DIRECTION_RTL
+            addView(title)
+            addView(et, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        }
+        val plp = WindowManager.LayoutParams(dp(310), -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
+        plp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; plp.y = dp(90)
+        plp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        wm.addView(box, plp); panel = box
+    }
+
+    private fun hidePanel() {
+        panel?.let { try { wm.removeView(it) } catch (e: Exception) { } }
+        panel = null
+    }
+
     override fun onDestroy() {
         State.remove(cb)
+        hidePanel()
         if (created) wm.removeView(root)
         created = false; State.overlayOn = false; State.notifyChange()
         super.onDestroy()

@@ -29,4 +29,31 @@ object Store {
     }
 
     fun delete(c: Context, name: String) = write(c, all(c).filter { it.first != name })
+
+    // ---------- النقط المحفوظة (اسم + X + Y) ----------
+    data class Pt(val name: String, val x: Int, val y: Int)
+
+    fun points(c: Context): List<Pt> {
+        val arr = try { JSONArray(prefs(c).getString("points", "[]")) } catch (e: Exception) { JSONArray() }
+        return (0 until arr.length()).map { arr.getJSONObject(it).let { o -> Pt(o.getString("n"), o.getInt("x"), o.getInt("y")) } }
+    }
+
+    private fun writePts(c: Context, l: List<Pt>) {
+        val arr = JSONArray()
+        l.forEach { arr.put(JSONObject().put("n", it.name).put("x", it.x).put("y", it.y)) }
+        prefs(c).edit().putString("points", arr.toString()).apply()
+    }
+
+    fun clean(name: String) = name.replace("\"", "").replace("'", "").trim()
+
+    /** يرجع true لو الاسم كان موجود واتحدّث. */
+    fun savePoint(c: Context, name: String, x: Int, y: Int): Boolean {
+        val l = points(c).toMutableList()
+        val i = l.indexOfFirst { it.name == name }
+        if (i >= 0) l[i] = Pt(name, x, y) else l.add(0, Pt(name, x, y))
+        writePts(c, l)
+        return i >= 0
+    }
+
+    fun deletePoint(c: Context, name: String) = writePts(c, points(c).filter { it.name != name })
 }

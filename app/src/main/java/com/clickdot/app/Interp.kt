@@ -9,6 +9,8 @@ class Interp(private val svc: ClickService) {
 
     private val reFor = Regex("^for\\s+\\w+\\s+in\\s+range\\(\\s*(\\d+)\\s*\\)\\s*:$")
     private val reWhile = Regex("^while\\s+True\\s*:$")
+    private val reClickName = Regex("^(?:pyautogui\\.)?click\\(\\s*([\"'])(.+?)\\1\\s*\\)$")
+    private val points = Store.points(svc).associateBy { it.name }
     private val reClick = Regex("^(?:pyautogui\\.)?click\\(\\s*(?:(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)\\s*)?\\)$")
     private val reSleep = Regex("^(?:time\\.)?sleep\\(\\s*(\\d+(?:\\.\\d+)?)\\s*\\)$")
 
@@ -53,6 +55,12 @@ class Interp(private val svc: ClickService) {
             if (n.kids.isEmpty()) throw ScriptError("الحلقة فاضية")
             while (true) { exec(n.kids); svc.sleepMs(10) }
         }
+        reClickName.matchEntire(t)?.let { m ->
+            val p = points[m.groupValues[2]] ?: throw ScriptError("النقطة «${m.groupValues[2]}» مش محفوظة")
+            svc.gesture(listOf(p.x.toFloat() to p.y.toFloat()), 40)
+            svc.sleepMs(100)
+            return
+        }
         reClick.matchEntire(t)?.let { m ->
             val x = m.groupValues[1].ifEmpty { State.x.toString() }.toFloat()
             val y = m.groupValues[2].ifEmpty { State.y.toString() }.toFloat()
@@ -64,6 +72,6 @@ class Interp(private val svc: ClickService) {
             svc.sleepMs((m.groupValues[1].toDouble() * 1000).toLong())
             return
         }
-        throw ScriptError("الأمر ده مش مدعوم. المتاح: pyautogui.click(x, y) و time.sleep(ثواني)")
+        throw ScriptError("الأمر ده مش مدعوم. المتاح: click(x, y) أو click(\"اسم\") و time.sleep(ثواني)")
     }
 }
