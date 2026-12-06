@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">نقطة النقر</string>
+    <string name="a11y_desc">تنفيذ نقرات تلقائية على الإحداثيات التي تحددها النقطة العائمة. تعمل بدون إنترنت.</string>
+</resources>
