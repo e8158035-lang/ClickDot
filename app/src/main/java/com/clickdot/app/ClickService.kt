@@ -82,7 +82,26 @@ class ClickService : AccessibilityService() {
         return dm.widthPixels to dm.heightPixels
     }
 
-    private fun focus(): AccessibilityNodeInfo? = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+    private fun scan(n: AccessibilityNodeInfo, needFocus: Boolean): AccessibilityNodeInfo? {
+        if (n.isEditable && (!needFocus || n.isFocused)) return n
+        for (i in 0 until n.childCount) {
+            val c = n.getChild(i) ?: continue
+            scan(c, needFocus)?.let { return it }
+        }
+        return null
+    }
+
+    private fun focus(): AccessibilityNodeInfo? {
+        val root = rootInActiveWindow ?: return null
+        root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { return it }
+        root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)?.takeIf { it.isEditable }?.let { return it }
+        return scan(root, true) ?: scan(root, false)
+    }
+
+    private fun retry(f: () -> Boolean): Boolean {
+        repeat(6) { if (f()) return true; Thread.sleep(300) }
+        return false
+    }
 
     private fun curText(n: AccessibilityNodeInfo): String =
         if (n.isShowingHintText) "" else (n.text?.toString() ?: "")
@@ -98,10 +117,12 @@ class ClickService : AccessibilityService() {
         return ok
     }
 
-    fun typeText(s: String): Boolean = onMain {
-        val n = focus()
-        if (n == null) false else setText(n, curText(n) + s)
-    } ?: false
+    fun typeText(s: String): Boolean = retry {
+        onMain {
+            val n = focus()
+            if (n == null) false else setText(n, curText(n) + s)
+        } ?: false
+    }
 
     fun backspace(): Boolean = onMain {
         val n = focus()
